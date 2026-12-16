@@ -1,0 +1,86 @@
+# Gateway config with in-process fake providers. No network, no API keys.
+# Same shape as gateway.yaml so you can diff the two.
+
+server:
+  usage_log: data/usage.jsonl
+  log_prompts: false          # prompt/response bodies stay out of logs
+  max_attempts: 3
+  request_timeout_s: 10
+  retry_budget_ratio: 0.2
+  retry_budget_capacity: 20
+  metrics_token_env: null
+
+breaker:
+  failure_threshold: 5
+  cooldown_s: 30
+
+cache:
+  enabled: true
+  ttl_s: 3600
+  max_entries: 10000
+
+providers:
+  anthropic:
+    type: fake
+    model_latency_s: {claude-haiku-5-5: 0.05, claude-sonnet-5-5: 0.12, claude-opus-5-5: 0.25}
+  backup:
+    type: fake
+    latency_s: 0.08
+
+# Ordered fallback chains, as provider/model. The first healthy target serves.
+default_tier: balanced
+tiers:
+  fast:
+    - anthropic/claude-haiku-5-5
+    - backup/backup-small
+  balanced:
+    - anthropic/claude-sonnet-5-5
+    - backup/backup-large
+  best:
+    - anthropic/claude-opus-5-5
+    - anthropic/claude-sonnet-5-5
+    - backup/backup-large
+
+# Evaluated top to bottom; first match wins. "then" is either a tier to use
+# instead, or an explicit chain.
+rules:
+  - name: legal-pinned-to-anthropic
+    when: {team: legal}
+    then:
+      chain: [anthropic/claude-opus-5-5, anthropic/claude-sonnet-5-5]
+  - name: long-prompts-leave-fast-tier
+    when: {tier: fast, min_prompt_tokens: 2000}
+    then: {tier: balanced}
+
+# USD per million tokens. PLACEHOLDER VALUES for illustration only. They are
+# not quoted provider prices. Set them to your contracted rates before you
+# rely on any cost figure the gateway reports.
+pricing:
+  claude-haiku-5-5:  {input_per_mtok: 1.00,  output_per_mtok: 5.00}
+  claude-sonnet-5-5: {input_per_mtok: 3.00,  output_per_mtok: 15.00}
+  claude-opus-5-5:   {input_per_mtok: 15.00, output_per_mtok: 75.00}
+  backup-small:      {input_per_mtok: 0.50,  output_per_mtok: 1.50}
+  backup-large:      {input_per_mtok: 2.00,  output_per_mtok: 8.00}
+
+# Keys are SHA-256 digests of virtual keys, never the keys themselves.
+# The four below belong to the PUBLIC DEMO KEYS listed in the README
+# (gw-demo-<team>-key-000N). Replace them with `llm-gateway mint-key` output
+# before running anywhere other than your laptop.
+teams:
+  search:
+    keys: [sha256:260bce41d9c845bc72b2e5b29a2e220400caa4201aebb03a45accb81262a2cd6]
+    monthly_budget_usd: 300
+    soft_limit_pct: 0.8
+    tiers: [fast, balanced]
+  support:
+    keys: [sha256:a347dc8e855efa634c75ac10c0d4216aab7026e430cd785f43a633ac0d005ad9]
+    monthly_budget_usd: 150
+    tiers: [fast, balanced]
+  legal:
+    keys: [sha256:69442de756d91e889fd16207563dd1e08b684786c8e2e4f2449dad2b1a1b5654]
+    monthly_budget_usd: 500
+  growth:
+    keys: [sha256:6422d482b5b6d56dad9065e5bcaa18b16b1174239ad42c52b30d1ba525664647]
+    monthly_budget_usd: 0.01   # deliberately tiny so the quickstart can show a 429
+    soft_limit_pct: 0.5
+    tiers: [fast, balanced]

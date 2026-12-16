@@ -1,0 +1,46 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: pip install -e ".[dev]"
+      - run: llm-gateway check-config config/gateway.fake.yaml
+      - run: llm-gateway check-config config/gateway.yaml
+      - run: pytest -q
+      - name: Traffic simulation
+        run: python sim/simulate.py --json sim-results.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sim-results-${{ matrix.python-version }}
+          path: sim-results.json
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t llm-gateway:ci .
+      - name: Smoke test the container
+        run: |
+          docker run -d --name gw -p 8080:8080 llm-gateway:ci
+          for i in $(seq 1 30); do curl -sf localhost:8080/healthz && break; sleep 1; done
+          curl -sf -X POST localhost:8080/v1/chat \
+            -H "Authorization: Bearer gw-demo-search-key-0001" \
+            -H "Content-Type: application/json" \
+            -d '{"tier":"fast","messages":[{"role":"user","content":"ping"}]}'
+          docker rm -f gw

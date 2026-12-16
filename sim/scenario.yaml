@@ -1,0 +1,24 @@
+# Fault and latency script for the traffic simulation. Times are seconds from
+# the start of the replay (traffic spans 0-600 s).
+
+base_config: config/gateway.fake.yaml
+
+overrides:
+  server:
+    request_timeout_s: 10
+  teams:
+    growth: {monthly_budget_usd: 0.40, soft_limit_pct: 0.5}
+
+providers:
+  anthropic:
+    model_latency_s: {claude-haiku-5-5: 0.6, claude-sonnet-5-5: 1.4, claude-opus-5-5: 2.8}
+    per_output_token_s: 0.004
+    stream_cut_every: 25        # about 1 in 25 streams is reset mid-response
+  backup:
+    model_latency_s: {backup-small: 0.7, backup-large: 1.6}
+    per_output_token_s: 0.005
+
+faults:
+  - {name: "A: primary hard outage", provider: anthropic, mode: down, start: 150, end: 270}
+  - {name: "B: primary brownout (hangs past timeout)", provider: anthropic, mode: slow, latency_s: 45, start: 360, end: 420}
+  - {name: "C: backup rate-limited during brownout", provider: backup, mode: rate_limited, start: 390, end: 410}
