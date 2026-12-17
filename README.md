@@ -246,17 +246,6 @@ The no-fault row is lower via the gateway (97.4%) than direct (99.4%) because of
 
 **What a gateway does not protect against.** Prompt injection is out of scope. The gateway forwards prompts unchanged and cannot tell whether a document a team pasted into a prompt contains instructions aimed at the model. Defending against that belongs in each application (separating trusted instructions from untrusted content, limiting what tools a model can call, validating outputs). The gateway also does not inspect outputs for policy violations, does not authenticate end users (it authenticates calling services), and does not encrypt the ledger at rest. `/metrics` is open unless `metrics_token_env` is set, and the server has no TLS of its own: run it behind an internal load balancer or mesh that terminates TLS.
 
-## Limitations
-
-- **State is per process.** Cache, breakers, retry budget and in-memory spend are local to one instance. Running several replicas needs a shared store (Redis or a database) for spend and, ideally, cache; the JSONL ledger is single-writer.
-- **Budget checks are admission-time.** A request is admitted if spend is under the limit, so concurrent in-flight requests can overshoot by their combined cost. The simulation shows a one-request overshoot because it processes requests in order.
-- **The simulation processes requests one at a time.** Each request starts at its own arrival time on a virtual clock, so it sees the faults it would see in production, but breaker, cache and budget updates apply in arrival order rather than with real concurrency.
-- **Costs are estimates.** They come from the configured price table, which ships with placeholders. Provider-side discounts, prompt caching and batch pricing are not modelled. Streams that end without a usage report are estimated at 4 characters per token and flagged `tokens_estimated`.
-- **Exact-match caching only.** Semantically identical prompts with different wording miss. Streaming requests are not cached.
-- **No fallback after the first token.** A stream that fails mid-response is reported to the caller as incomplete.
-- **Breaker cooldown is a trade-off.** It protects a recovering provider but extends errors for teams with no alternative target (see Results). Shorter cooldowns or a backup target for pinned teams reduce this.
-- **Unified request schema.** The gateway exposes its own simple chat schema, not either provider's native API, so tool use, images and provider-specific parameters are not passed through.
-
 ## Repository layout
 
 ```
