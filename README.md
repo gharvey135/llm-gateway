@@ -65,10 +65,10 @@ The core (`llm_gateway/gateway.py`) has no HTTP framework in it. The FastAPI app
 
 ## Quickstart
 
-Requires Python 3.11+.
+Requires Python 3.11 or newer.
 
 ```bash
-python -m venv .venv && source .venv/bin/activate
+python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 
 llm-gateway serve          # fake providers, no keys needed, http://127.0.0.1:8080
@@ -99,6 +99,12 @@ curl -si http://127.0.0.1:8080/v1/chat \
 curl -s http://127.0.0.1:8080/v1/usage -H "Authorization: Bearer gw-demo-growth-key-0004"
 curl -s http://127.0.0.1:8080/metrics | head -30
 llm-gateway report --usage-log data/usage.jsonl
+```
+
+Spend is written to `data/usage.jsonl` and replayed when the server starts, so on a second run the growth team is already over budget and gets a 429 on its first request. To start fresh, stop the server, delete the ledger and start it again:
+
+```bash
+rm -f data/usage.jsonl && llm-gateway serve
 ```
 
 Demo keys (public, for the fake config only; their hashes are in both shipped configs and must be replaced before deploying anywhere):

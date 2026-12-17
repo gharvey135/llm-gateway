@@ -65,6 +65,11 @@ class ChatRequest(BaseModel):
         return "\n".join([self.system or ""] + [m.content for m in self.messages])
 
 
+def _usd(amount: float) -> str:
+    """Dollars for user-facing messages. Sub-dollar amounts get 4 decimals so small budgets read correctly."""
+    return f"${amount:,.2f}" if amount >= 1 else f"${amount:.4f}"
+
+
 class GatewayError(Exception):
     def __init__(self, status: int, error_type: str, message: str, headers: dict | None = None) -> None:
         super().__init__(message)
@@ -192,7 +197,7 @@ class Gateway:
                 GatewayError(
                     429,
                     "budget_exceeded",
-                    f"Team {team!r} has used ${budget.spent_usd:.2f} of its ${budget.budget_usd:.2f} monthly LLM "
+                    f"Team {team!r} has used {_usd(budget.spent_usd)} of its {_usd(budget.budget_usd)} monthly LLM "
                     f"budget. Requests are blocked until {budget.resets_on} (UTC). Ask the platform team to raise "
                     f"the limit if this spend is expected.",
                     headers={"Retry-After": str(seconds_left)},
@@ -207,8 +212,8 @@ class Gateway:
         if budget.state == "soft":
             pct = 100 * budget.spent_usd / budget.budget_usd
             ctx.headers["X-Gateway-Budget-Warning"] = (
-                f"Team {team!r} has used {pct:.0f}% (${budget.spent_usd:.2f}) of its "
-                f"${budget.budget_usd:.2f} monthly budget."
+                f"Team {team!r} has used {pct:.0f}% ({_usd(budget.spent_usd)}) of its "
+                f"{_usd(budget.budget_usd)} monthly budget."
             )
         return ctx
 
